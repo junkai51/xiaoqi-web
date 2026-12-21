@@ -1,0 +1,31 @@
+databases:
+  - name: xiaoqi-data
+    region: singapore
+    plan: free
+    postgresMajorVersion: "16"
+    ipAllowList: []
+services:
+  - type: web
+    name: xiaoqi-web
+    runtime: python
+    region: singapore
+    plan: free
+    autoDeployTrigger: "off"
+    buildCommand: pip install -r requirements-web.txt && GARDEN_PUBLIC=0 python manage.py collectstatic --noinput
+    startCommand: bash start-web.sh
+    healthCheckPath: /healthz
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.12"
+      - key: GARDEN_PUBLIC
+        value: "1"
+      - key: GARDEN_SECRET
+        generateValue: true
+      - key: GARDEN_SECRET_EXTRA
+        generateValue: true
+      - key: GARDEN_ADMIN_PASSWORD
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: xiaoqi-data
+          property: connectionString
