@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}小栖{% endblock %} · 专注学习</title>
+<link rel="stylesheet" href="/static/site.css">
+{% include "pwa.html" %}</head>
+<body>
+<header><div class="bar">
+<a class="brand" href="/"><b><span>✿</span> 小栖</b></a>
+<nav>{% if user.is_authenticated %}
+<a href="/">学习</a><a href="/class">班级</a><a href="/account">账号</a>
+{% if user.is_staff %}<a href="/manage">管理后台</a>{% endif %}
+{% else %}<a href="/">登录</a>{% endif %}<a href="/help">帮助</a></nav>
+</div></header>
+<main class="workspace">
+{% if flash %}<p class="message" role="status">{{ flash }}</p>{% endif %}
+{% if error %}<p class="message error" role="alert">{{ error }}</p>{% endif %}
+{% block content %}{% endblock %}
+</main>
+<script src="/static/workspace.js" defer></script>
+</body></html>

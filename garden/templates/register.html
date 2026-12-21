@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}注册{% endblock %}
+{% block content %}
+<section class="signup">
+<h1>注册小栖</h1>
+<p>同学会看到你的昵称。请勿填写真实姓名或学号。</p>
+<form method="post">{% csrf_token %}
+<label>账号<input required name="username" maxlength="24" autocomplete="username" value="{{ request.POST.username }}" placeholder="3 至 24 位，以英文字母开头"></label>
+<label>昵称<input required name="nickname" maxlength="20" value="{{ request.POST.nickname }}" placeholder="班级内显示的名字"></label>
+{% include "password.html" %}
+<button>注册并登录</button>
+</form><a class="below" href="/">已有账号，返回登录</a></section>
+{% endblock %}

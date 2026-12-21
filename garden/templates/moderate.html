@@ -1,0 +1,5 @@
+<details class="operation"><summary>{{ label }}</summary>
+<form method="post">{% csrf_token %}<input type="hidden" name="target" value="{{ target }}">
+<label>操作原因<input required name="reason" maxlength="200"></label>
+<button name="action" value="{{ action }}" class="danger" data-confirm="确定{{ label }}吗？操作人、时间与原因将记入后台。">确认{{ label }}</button>
+</form></details>

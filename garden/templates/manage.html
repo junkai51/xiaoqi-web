@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}管理后台{% endblock %}
+{% block content %}
+<h1>管理后台</h1>
+<section>
+<div class="switches">{% for id,label in tabs.items %}<a {% if tab == id %}aria-current="page"{% endif %} href="?tab={{ id }}">{{ label }}</a>{% endfor %}</div>
+<form class="search" method="get"><input type="hidden" name="tab" value="{{ tab }}">
+<input type="search" aria-label="搜索内容" maxlength="50" name="q" value="{{ q }}" placeholder="{% if tab == 'people' %}账号或昵称{% elif tab == 'rooms' %}班级名称{% elif tab == 'events' %}挑战或班级名称{% else %}操作、账号、对象或原因{% endif %}"><button>搜索</button></form>
+<p>共 {{ items.paginator.count }} 条</p>
+{% for row in items %}
+<article class="admin-row">
+{% if tab == "people" %}
+<div><strong>{{ row.user.first_name|default:row.user.username }}</strong>
+<small>{{ row.user.username }} · 成员 #{{ row.user_id }} · {{ row.classroom.name|default:"未加入班级" }}{% if row.leader %} · 负责人{% endif %}</small></div>
+{% if row.user.is_staff %}管理员{% elif row.user.is_active %}{% include "moderate.html" with target=row.user_id action="block" label="停用账号" %}{% else %}{% include "moderate.html" with target=row.user_id action="unblock" label="恢复账号" %}{% endif %}
+{% elif tab == "rooms" %}
+<div><strong>{{ row.name }}</strong><small>班级 #{{ row.pk }} · {{ row.size }} 人{% if row.frozen %} · 已停用{% endif %}</small>
+<details><summary>成员与权限</summary>{% for person in row.people %}<p>#{{ person.user_id }}　{{ person.user.first_name|default:person.user.username }}　{% if person.leader %}负责人{% elif person.host %}挑战发起者{% else %}成员{% endif %}</p>{% endfor %}
+{% if row.size > 1 %}<form method="post">{% csrf_token %}<input type="hidden" name="target" value="{{ row.id }}">
+<label>新负责人<select name="member" required>{% for person in row.people %}{% if not person.leader and person.user.is_active %}<option value="{{ person.user_id }}">{{ person.user.first_name|default:person.user.username }} #{{ person.user_id }}</option>{% endif %}{% endfor %}</select></label>
+<label>转让原因<input name="reason" required maxlength="200"></label>
+<button name="action" value="transfer" data-confirm="原负责人将成为普通成员。确定转让吗？">转让班级</button></form>{% endif %}</details>
+</div>
+{% if row.frozen %}{% include "moderate.html" with target=row.id action="thaw" label="恢复班级" %}{% else %}{% include "moderate.html" with target=row.id action="freeze" label="停用班级" %}{% endif %}
+{% elif tab == "events" %}
+<div><strong>{{ row.title }}</strong><small>挑战 #{{ row.id }} · {{ row.classroom.name }} · {{ row.begin|date:"Y-m-d H:i" }} 至 {{ row.finish|date:"Y-m-d H:i" }}</small></div>
+{% if row.disabled %}已停用{% else %}{% include "moderate.html" with target=row.id action="disable" label="停用挑战" %}{% endif %}
+{% else %}
+<div><strong>{{ row.action }} · {{ row.target }}</strong><small>{{ row.actor.username }} · {{ row.created|date:"Y-m-d H:i:s" }}</small>{% if row.reason %}<p>{{ row.reason }}</p>{% endif %}</div>
+{% endif %}</article>
+{% empty %}<p>没有符合条件的记录。</p>{% endfor %}
+<div class="row">{% if items.has_previous %}<a href="?tab={{ tab }}&q={{ q|urlencode }}&page={{ items.previous_page_number }}">上一页</a>{% endif %}<small>第 {{ items.number }} 页，共 {{ items.paginator.num_pages }} 页</small>
+{% if items.has_next %}<a href="?tab={{ tab }}&q={{ q|urlencode }}&page={{ items.next_page_number }}">下一页</a>{% endif %}</div>
+</section>{% endblock %}

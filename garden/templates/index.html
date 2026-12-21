@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head><meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  /><title>小栖 · 专注学习</title>
+  <link rel="stylesheet" href="/static/site.css" />
+  {% include "pwa.html" %}</head><body>
+  <header>
+    <div class="bar">
+      <b><span>✿</span> 小栖</b>
+      <nav id="nav"></nav>
+      <div class="row">
+        <a href="/help">帮助</a><button id="install" class="soft" hidden>安装</button>
+        <div id="user"></div>
+      </div>
+    </div>
+  </header>
+  <main></main>
+  <div role="status" id="toast" hidden></div>
+  <dialog></dialog>
+  <script type="module" src="/static/app.js"></script>
+</body></html>

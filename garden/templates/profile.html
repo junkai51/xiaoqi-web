@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}账号设置{% endblock %}
+{% block content %}
+<h1>账号设置</h1><div class="columns">
+<section><h2>个人资料</h2>
+<p>账号　{{ user.username }}</p>
+<form method="post">{% csrf_token %}
+<label>昵称<input required name="nickname" maxlength="20" value="{{ user.first_name|default:user.username }}"></label>
+<button name="action" value="nickname">保存昵称</button></form>
+<a class="below" href="/class">我的班级</a></section>
+<section><h2>修改密码</h2><form method="post">{% csrf_token %}
+<label>原密码<input required type="password" autocomplete="current-password" name="current"></label>
+{% include "password.html" %}<button name="action" value="password">修改密码</button></form></section>
+</div>{% endblock %}

@@ -1,0 +1,35 @@
+{
+  "id": "/",
+  "name": "小栖 · 专注学习",
+  "short_name": "小栖",
+  "lang": "zh-CN",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f6f6ef",
+  "theme_color": "#176950",
+  "icons": [
+    {
+      "src": "/static/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/static/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "我的班级",
+      "url": "/class"
+    },
+    {
+      "name": "账号设置",
+      "url": "/account"
+    }
+  ]
+}
