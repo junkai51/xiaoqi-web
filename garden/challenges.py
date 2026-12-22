@@ -2,7 +2,7 @@ import re
 from datetime import datetime
 
 from .models import Audit, Challenge, Classroom, Enrollment, Notice, require
-from .validation import owned, title
+from .validation import number, owned, title
 
 
 def rows(u, m, now):
@@ -22,6 +22,7 @@ def rows(u, m, now):
             dict(
                 id=c.id,
                 title=c.title,
+                teamGoal=c.team_goal,
                 room=c.classroom.name,
                 ownClass=m.classroom_id == c.classroom_id,
                 frozen=c.classroom.frozen,
@@ -42,10 +43,29 @@ def rows(u, m, now):
     return {"items": result}
 
 
-def board(c):
-    people = [
-        (p.score(), p.id) for p in c.enrollment_set.filter(visible=True, left=None)
-    ]
+def board(c, viewer):
+    from django.db.models import Count, F, Q
+
+    # 把计分窗口应用到每位参与者，不向浏览器发送未上榜的个人数据。
+    players = c.enrollment_set.filter(left=None, user__is_active=True)
+    if not c.team_goal:
+        players = players.filter(visible=True)
+    scores = players.annotate(
+        total=Count(
+            "user__learningtask",
+            filter=Q(
+                user__learningtask__status="done",
+                user__learningtask__finished__gte=F("joined"),
+                user__learningtask__finished__lt=min(c.finish, c.closed or c.finish),
+            ),
+        )
+    ).order_by("-total", "pk")
+    people = []
+    total = 0
+    for player in scores:
+        total += player.total
+        if player.visible:
+            people.append((player.total, player.id))
     previous = None
     result = []
     for i, (score, num) in enumerate(sorted(people, key=lambda p: (-p[0], p[1]))):
@@ -53,7 +73,11 @@ def board(c):
             rank = i + 1
         previous = score
         result.append({"rank": rank, "alias": f"同学{num:04d}", "score": score})
-    return {"items": result}
+    return {
+        "items": result,
+        "myAlias": f"同学{viewer.pk:04d}" if viewer.visible else None,
+        "teamScore": total if c.team_goal else None,
+    }
 
 
 def handle(u, m, route, d, now):
@@ -79,7 +103,14 @@ def handle(u, m, route, d, now):
         require(a.tzinfo and b.tzinfo and now <= a, "开始时间已过，请重新选择。", 400)
         require(a < b, "截止时间必须晚于开始时间。", 400)
         c = Challenge.objects.create(
-            creator=u, classroom=room, title=title(d.get("title")), begin=a, finish=b
+            creator=u,
+            classroom=room,
+            title=title(d.get("title")),
+            begin=a,
+            finish=b,
+            team_goal=number(d["teamGoal"], 999)
+            if d.get("teamGoal") is not None
+            else None,
         )
         return {"id": c.id}
     r = re.fullmatch(
@@ -142,4 +173,4 @@ def handle(u, m, route, d, now):
         "暂时无法查看榜单，请刷新挑战列表。",
         403,
     )
-    return board(c)
+    return board(c, e)

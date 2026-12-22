@@ -106,14 +106,16 @@ def dispatch(u, m, method, path, d, now):
         return snapshot(
             owned(LearningTask.objects.filter(owner=u), r[1]).start(now), now
         )
-    if r := re.fullmatch(r"POST sessions/([0-9]+)/(end|pause|resume)", route):
+    if r := re.fullmatch(r"POST sessions/([0-9]+)/(end|pause|resume|complete)", route):
         s = owned(FocusSession.objects.filter(user=u), r[1])
         require(s.task.status != "deleted", "任务已删除", 404)
-        if s.ended and r[2] == "end":
+        if s.ended and r[2] in ("end", "complete"):
             return s.receipt
+        if r[2] == "complete":
+            return s.complete_if_due(now) or {"current": snapshot(s, now)}
         require(not s.ended and d.get("version", s.version) == s.version)
         if r[2] == "end":
-            return s.end(now)
+            return s.complete_if_due(now) or s.end(now)
         s.switch(now, r[2] == "pause")
         return snapshot(s, now)
     from .stats import tools
@@ -208,7 +210,7 @@ def handle_api(request, route):
                         )
                     return JsonResponse(rec.result)
             result = dispatch(u, m, method, route, d, clock())
-            if key:
+            if key and "current" not in result:
                 RequestRecord.objects.create(
                     user=u, key=key, digest=digest, result=result
                 )

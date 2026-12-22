@@ -1,3 +1,4 @@
+import {aura, layer, phase, wardrobeView, challengeView} from "./experience.js";
 const $ = (s) => document.querySelector(s),
   main = $("main"),
   modal = $("dialog");
@@ -53,16 +54,17 @@ async function api(path, data, method = data ? "POST" : "GET") {
     );
   return r.json();
 }
-function pet(kind = state?.pet, wear = state?.outfit) {
+function pet(kind = state?.pet, wear = state?.equipped || {}) {
   const ears =
     kind === "rabbit"
       ? "M64 90Q30 -10 69 10Q88 15 94 87M111 82Q128 -9 150 11Q169 25 140 89"
       : "M48 102L49 43Q49 33 59 39L94 65M106 65L142 39Q152 34 152 45L153 105";
   return `<svg aria-hidden="true" class="pet" viewBox="0 0 200 190" aria-label="${kind === "rabbit" ? "白兔" : "橘猫"}">
+ ${aura(state?.growth?.level || 1)}
  <ellipse cx="100" cy="170" rx="76" ry="10" fill="#326651" opacity=".14"/>
  <g stroke="#49392e" stroke-width="4" stroke-linecap="round" fill="${kind === "rabbit" ? "#fffcf1" : "#ffbc68"}">
  <path d="M138 154Q178 172 177 132Q168 120 160 141L136 136Z"/>
- ${wear === "bag" ? '<rect x="48" y="111" height="48" width="90" rx="15" fill="#6fb2b1"/>' : ""}
+ ${layer(wear.back)}
  <rect x="55" y="100" width="90" height="70" rx="32"/>
  <ellipse cx="100" cy="148" rx="26" ry="21" fill="#fff4db" stroke="none"/>
  <path d="M72 159v9m56-9v9"/>
@@ -71,8 +73,7 @@ function pet(kind = state?.pet, wear = state?.outfit) {
  <ellipse cx="100" cy="99" rx="54" ry="36" stroke="none"/>
  <path d="M74 95v5m52-5v5m-34 10q4 6 8 0q4 6 8 0" stroke-width="5" fill="none"/>
  <path d="M60 109h8m64 0h8" stroke="#f28e7b" stroke-width="7"/>
- ${wear === "scarf" ? '<path d="M57 127Q100 140 143 127V142Q100 156 57 142Z" fill="#e97952"/>' : ""}
- ${wear === "hat" ? '<path d="M58 66Q100 -6 142 66Z" fill="#549878"/><rect x="50" y="60" width="100" height="11" rx="6" fill="#b0ddb5"/>' : ""}
+ ${layer(wear.neck)}${layer(wear.head)}
  </g></svg>`;
 }
 function form(id, html, label) {
@@ -132,20 +133,56 @@ function home() {
 }
 function tick() {
   let s = state?.current;
-  if (!s || !$("#clock")) return;
+  if (!s) return;
   let n =
     s.seconds + (s.paused ? 0 : Math.floor((performance.now() - base) / 1000));
   n = Math.min(
     n,
     s.limit || state.tasks.find((t) => t.id === s.task)?.minutes * 60 || 0,
   );
+  if (n >= s.limit) tryComplete(s);
+  if (!$("#clock")) return;
   $("#clock").textContent =
     String(Math.floor(n / 60)).padStart(2, 0) +
     ":" +
     String(n % 60).padStart(2, 0);
   remind(s, n);
 }
-setInterval(tick, 500);
+setInterval(tick, 300);
+let retryAt = 0;
+const completed = $("#completed");
+completed.querySelector("button").onclick=()=>completed.close();
+async function tryComplete(s) {
+  if (busy || modal.open || completed.open || document.hidden ||
+      !navigator.onLine || performance.now() < retryAt) return;
+  busy = true;
+  main.setAttribute("aria-busy","true");
+  try {
+    const result = await api("sessions/" + s.id + "/complete", {});
+    if (result.current) {
+      state.current = result.current;
+      base = performance.now();
+      if (tab === "今天") draw();
+      return;
+    }
+    if (!result.success) return await refresh();
+    state.current=null;
+    const upgraded=result.level>state.growth.level;
+    state.growth.level=result.level;
+    completed.querySelector("strong").textContent=s.title;
+    completed.querySelector("p").textContent=success(result)+(upgraded?`伙伴升到 ${result.level} 级了！`:"");
+    completed.querySelector(".portrait").innerHTML=pet();
+    completed.showModal();
+    if (!editingChallenge() && !document.querySelector("#range:focus-within")) await refresh();
+  } catch (error) {
+    retryAt = performance.now()+5000;
+    note(error.message);
+    if (!completed.open && navigator.onLine) await refresh().catch(()=>{});
+  } finally {
+    busy=false;
+    main.removeAttribute("aria-busy");
+  }
+}
 function draw() {
   $("#user").innerHTML = state ? (state.admin ? '<a href="/manage">管理后台</a>' : "")+'<a href="/class">班级</a><a href="/account">账号</a> '+btn("退出登录", "logout", "plain") : "";
   $("#nav").innerHTML = state?.pet
@@ -182,7 +219,7 @@ async function refresh() {
     challenges = (await api("challenges")).items;
     for (const c of challenges)
       if (c.joined && !c.disabled)
-        c.list = (await api("challenges/" + c.id + "/board")).items;
+        Object.assign(c, await api("challenges/" + c.id + "/board"));
   }
   if (state && tab === "伙伴")
     ledger = await api("me/rewards?page=" + ledgerPage);
@@ -313,7 +350,7 @@ document.addEventListener("click", (e) => {
   });
 });
 const tabs = ["今天", "伙伴", "挑战", "统计", "通知"];
-const names = { hat: "帽子", scarf: "围巾", bag: "背包" };
+
 const stamp = (d) =>
   new Date(d).toLocaleString("zh-CN", {
     timeZone: "Asia/Shanghai",
@@ -352,11 +389,14 @@ function remind(s, n) {
     note("已连续专注 25 分钟。休息时记得暂停计时。");
   }
 }
+function editingChallenge() {
+  return Array.from(document.querySelectorAll("#publish input:not(:disabled)")).some(x=>x.type==="checkbox"?x.checked:x.value);
+}
 function sync() {
-  if (busy || !state || document.hidden || modal.open || !navigator.onLine) return;
+  if (busy || !state || document.hidden || modal.open || completed.open || !navigator.onLine) return;
   if (tab !== "今天" && tab !== "挑战" && tab !== "伙伴") return;
   if (document.querySelector("main input:focus,main form:focus-within") ||
-      Array.from(document.querySelectorAll("#publish input")).some(x=>x.value)) return;
+      editingChallenge()) return;
   run(async () => {});
 }
 window.addEventListener("online",sync);
@@ -376,6 +416,7 @@ async function submitExtra(id, d) {
       title: d.title,
       begin: d.begin + ":00+08:00",
       finish: d.finish + ":00+08:00",
+      teamGoal: d.team ? Number(d.target) : null,
     });
 }
 async function action(a, id, el) {
@@ -414,10 +455,10 @@ async function action(a, id, el) {
   }
   if (
     a === "buy" &&
-    confirm("用 " + state.prices[id] + " 星兑换" + names[id] + "吗？")
+    confirm("用 " + state.prices[id] + " 星兑换" + state.labels[id] + "吗？")
   )
     await api("me/purchases", { item: id });
-  if (a === "wear") await api("me/outfit", { item: id || "" }, "PUT");
+  if (a === "wear" || a === "remove") await api("me/outfit", {item:id, remove:a==="remove"}, "PUT");
   if (a === "ledger") ledgerPage = Number(id);
 }
 function page() {
@@ -433,34 +474,21 @@ function page() {
             "publish",
             field("主题", "title") +
               field("开始时间（北京时间）", "begin", "datetime-local") +
-              field("截止时间（北京时间）", "finish", "datetime-local"),
+              field("截止时间（北京时间）", "finish", "datetime-local") +
+              '<label class="team-check"><input name="team" type="checkbox">组队挑战</label><label hidden id="team-goal">全队目标（项）<input type="number" name="target" disabled min="1" max="999" value="10" required></label>',
             "发布",
           ) +
           "</section>"
         : "") +
-      "<section><h2>班级挑战</h2><p>加入后默认不上榜。选择“用别名上榜”后，同一挑战的成员才能看到你的成绩。</p>" +
-      challenges
-        .map(
-          (
-            c,
-          ) => `<article><div><strong>${esc(c.title)}</strong><small>${esc(c.room)} · ${stamp(c.begin)} 至 ${stamp(c.finish)}</small>
- ${c.frozen ? "班级已停用" : c.disabled ? "已停用" : c.closed && !c.joined ? "已关闭" : c.left ? "已退出" : c.open && c.ownClass && !c.joined ? btn("加入", "join:" + c.id) : c.joined ? (c.closed ? "已关闭 · " : c.ended ? "已结束 · " : "") + "已完成 " + c.score + " 项 " + btn(c.visible ? "撤销展示" : "用别名上榜", (c.visible ? "hide:" : "show:") + c.id, "soft") : c.ended ? "已结束" : c.open ? "进行中" : "尚未开始"}
- ${c.joined ? btn("退出挑战", "leave:" + c.id, "plain") : ""}${c.creator && !c.frozen && !c.disabled && !c.closed ? btn("关闭挑战", "stop:" + c.id) : ""}${state.admin && !c.disabled ? btn("停用", "disable:" + c.id) : ""}
- ${c.list ? "<p>班内榜单</p>" + (c.list.map((r) => "第 " + r.rank + " 名　" + r.alias + "　" + r.score + " 项").join("<br>") || "暂时没有人上榜") : ""}</div></article>`,
-        )
-        .join("") +
-      (challenges.length ? "" : "<p>本班暂无挑战。</p>") + "</section>"
+      `<div class="row event-heading"><h2>班级挑战</h2><span class="hint"><button type="button" aria-label="排行榜说明" aria-describedby="privacy">?</button><span role="tooltip" id="privacy">排行榜不公开姓名</span></span></div>` +
+      challenges.map(c=>challengeView(c,state.admin,btn,esc,stamp)).join("") +
+      (challenges.length ? "" : `<section>${state.classId?"本班暂无挑战。":'<a href="/class">加入班级</a>后就能参加挑战。'}</section>`)
     );
   const g = state.growth;
   if (tab === "伙伴")
-    return `<section class="hero"><div><small>等级 ${g.level} · ${g.xp} 点经验</small><h1>可用 ${g.balance} 星</h1>${g.debt ? `<small>待抵扣 ${g.debt} 星，今后从奖励中扣回。</small>` : ""}</div>${pet()}</section>
- <section><h2>衣橱</h2>${Object.entries(names)
-   .map(
-     ([k, v]) =>
-       `<article><div>${v}</div>${state.owned.includes(k) ? (state.outfit === k ? btn("卸下", "wear", "soft") : btn("穿戴", "wear:" + k)) : btn(state.prices[k] + " 星兑换", "buy:" + k)}</article>`,
-   )
-   .join("")}</section>
- <section><h2>奖励明细</h2>${ledger.items.map((x) => `<article><div>#${x.id}　${x.item ? "兑换" + names[x.item] : x.original_id ? "撤回奖励 #" + x.original_id : "任务 #" + x.task_id}<small>${stamp(x.created)}</small></div>${x.xp ? x.xp + " 点经验　" : ""}${x.stars > 0 ? "+" : ""}${x.stars} 星</article>`).join("") || "完成第一项任务后，可以在这里核对奖励。"}${ledgerPage > 1 ? btn("上一页", "ledger:" + (ledgerPage - 1)) : ""}${ledger.count > ledgerPage * 20 ? btn("下一页", "ledger:" + (ledgerPage + 1)) : ""}</section>`;
+    return `<section class="hero"><div><small>${phase(g.level)} · 等级 ${g.level} · ${g.xp} 点经验</small><h1>可用 ${g.balance} 星</h1><progress aria-label="升级进度" max="50" value="${g.xp%50}"></progress><small>还差 ${50-g.xp%50} 点经验${[1,3].includes(g.level)?"进入「"+phase(g.level+1)+"」":"升级"}</small>${g.debt ? `<small>待抵扣 ${g.debt} 星，今后从奖励中扣回。</small>` : ""}</div>${pet()}</section>
+ <section><h2>衣橱</h2><div class="closet">${wardrobeView(state,btn)}</div></section>
+ <section><h2>奖励明细</h2>${ledger.items.map((x) => `<article><div>#${x.id}　${x.item ? "兑换" + state.labels[x.item] : x.original_id ? "撤回奖励 #" + x.original_id : x.task_id ? "任务 #" + x.task_id : "额外奖励"}<small>${stamp(x.created)}</small></div>${x.xp ? x.xp + " 点经验　" : ""}${x.stars > 0 ? "+" : ""}${x.stars} 星</article>`).join("") || "完成第一项任务后，可以在这里核对奖励。"}${ledgerPage > 1 ? btn("上一页", "ledger:" + (ledgerPage - 1)) : ""}${ledger.count > ledgerPage * 20 ? btn("下一页", "ledger:" + (ledgerPage + 1)) : ""}</section>`;
 }
 const controls = (s) =>
     btn(s.paused ? "继续" : "暂停", (s.paused ? "resume:" : "pause:") + s.id),
@@ -474,4 +502,17 @@ const controls = (s) =>
     " 点经验和 " +
     r.stars +
     " 星。";
-refresh().catch((e) => note(e.message));
+document.addEventListener("change",e=>{
+  if (e.target.name==="team") {
+    $("#team-goal").hidden=!e.target.checked;
+    $("#team-goal input").disabled=!e.target.checked;
+  }
+});
+document.addEventListener("click",e=>{
+  const hint=e.target.closest(".hint button");
+  if (hint) hint.focus();
+});
+document.addEventListener("keydown",e=>{
+  if(e.key==="Escape" && e.target.closest(".hint")) e.target.blur();
+});
+run(async()=>{});

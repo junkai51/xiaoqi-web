@@ -68,7 +68,28 @@ class Member(m.Model):
 class Pet(m.Model):
     owner = m.OneToOneField(User, on_delete=m.CASCADE)
     kind = m.CharField(max_length=10)
-    outfit = m.CharField(max_length=15, blank=True)
+    outfit = m.CharField(max_length=96, blank=True)
+
+    def equipped(self):
+        return {
+            RewardPolicy.slots[k]: k
+            for k in self.outfit.split(",")
+            if k in RewardPolicy.slots
+        }
+
+    def dress(self, item, owned, remove=False):
+        require(isinstance(item, str) and (not item or item in owned), "请先兑换装扮")
+        worn = self.equipped()
+        if not item:
+            worn.clear()
+        else:
+            slot = RewardPolicy.slots[item]
+            if not remove:
+                worn[slot] = item
+            elif worn.get(slot) == item:
+                del worn[slot]
+        self.outfit = ",".join(worn.values())
+        self.save(update_fields=["outfit"])
 
 
 class LearningTask(m.Model):
@@ -144,6 +165,20 @@ class FocusSession(m.Model):
         self.version += 1
         self.save()
 
+    def complete_if_due(self, now):
+        # 延迟重连时，完成时间仍取最后一个有效区间的终点。
+        from datetime import datetime, timedelta
+
+        limit = self.task.minutes * 60_000_000
+        if self.duration(now) < limit:
+            return None
+        if self.since:
+            due = self.since + timedelta(microseconds=limit - self.elapsed)
+        else:
+            start, length = next(row for row in reversed(self.segments) if row[1])
+            due = datetime.fromisoformat(start) + timedelta(microseconds=length)
+        return self.end(due)
+
     def end(self, now):
         require(not self.ended)
         if self.since:
@@ -211,7 +246,16 @@ class PetGrowth:
 
 
 class RewardPolicy:
-    prices = {"hat": 3, "scarf": 5, "bag": 8}
+    catalog = {
+        "hat": ("head", "帽子", 3),
+        "crown": ("head", "星冠", 12),
+        "scarf": ("neck", "围巾", 5),
+        "bow": ("neck", "领结", 6),
+        "bag": ("back", "背包", 8),
+        "wings": ("back", "蝶翼", 15),
+    }
+    prices = {k: spec[2] for k, spec in catalog.items()}
+    slots = {k: spec[0] for k, spec in catalog.items()}
 
     @staticmethod
     def grant(task):
@@ -247,6 +291,7 @@ class RewardPolicy:
 
 
 class Challenge(m.Model):
+    team_goal = m.PositiveSmallIntegerField(null=True, blank=True)
     classroom = m.ForeignKey(Classroom, on_delete=m.PROTECT)
     creator = m.ForeignKey(User, on_delete=m.PROTECT)
     title = m.CharField(max_length=60)

@@ -369,3 +369,58 @@ nav a:hover,.below:hover {color:#087857;text-decoration:underline}
   article {border-color:#3b574b}
 }
 
+
+[hidden]{display:none!important}
+#completed{text-align:center;overflow-wrap:anywhere}
+#completed .portrait{margin:-28px -32px 19px;background:radial-gradient(circle at 50% 66%,#fffadf 0 69px,transparent 70px),linear-gradient(130deg,#cef0dc,#e1edea)}
+#completed .pet{width:146px;margin-top:9px}
+#completed h2{font-size:27px;margin:4px 0 9px}
+#completed p{margin:8px auto 20px}
+#completed button{width:100%}
+.event-heading{justify-content:flex-start;margin:22px 0 14px;gap:6px}
+.event-heading h2,.event h2{margin:0;overflow-wrap:anywhere}
+.hint{position:relative}
+.hint button{background:transparent;color:inherit;border:1px solid #81a69a;width:26px;height:26px;padding:0;border-radius:50%;font-size:15px}
+.hint span{display:none;position:absolute;bottom:108%;left:-52px;background:#233f36;color:white;font-size:14px;padding:8px 12px;border-radius:9px;white-space:nowrap;z-index:2}
+.hint:hover span,.hint:focus-within span{display:block}
+.buttons{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:12px}
+.buttons strong{margin-right:auto}
+.ranking{padding-top:14px;margin-top:14px;border-top:1px solid #8dafa637}
+.ranking .row{margin-bottom:10px}
+.rank{display:grid;grid-template-columns:26% 1fr auto;align-items:center;padding:10px 14px;gap:6px;font-variant-numeric:tabular-nums}
+.mine{border-radius:10px;background:#def3e5;box-shadow:inset 4px 0 #248365}
+.place,.mine{color:#126046}
+.team-check{display:flex;align-items:center;gap:8px;cursor:pointer;width:fit-content}
+.team-check input{width:18px;height:18px;margin:0;accent-color:#176950}
+.team{display:flex;align-items:center;gap:5%;border-radius:16px;padding:10px 5%;margin:18px 0 6px;background:linear-gradient(115deg,#efedff,#e6f2fa);color:#353568}
+.team svg{width:24%;max-width:135px}
+.team div{flex:1;min-width:0}
+.team small{margin-top:4px;color:#585571}
+.team progress{width:100%;accent-color:#7463bb}
+.won{background:linear-gradient(115deg,#fff0be,#d8f6e9);color:#165e48}
+.won progress{accent-color:#15836a}
+.target{margin:12px 0 0}
+.closet{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.closet-group h3{margin:0 0 8px;font-size:15px;color:inherit}
+.garment{padding:10px 7px;border:1px solid #82998630;border-radius:14px;gap:6px;margin-top:8px}
+.garment svg{width:42px;height:40px}
+.garment button{margin-left:auto;padding:7px 9px;font-size:14px}
+.garment.on{border-color:#60ad8c;background:#83c9a01a}
+@media(max-width:850px){
+ .closet{grid-template-columns:1fr;gap:15px}
+ .closet-group{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+ .closet-group h3{grid-column:span 2;margin:0}
+ .garment{margin:0;justify-content:center;min-width:0}
+ .garment button{width:100%;margin:0}
+ .rank{padding:10px 9px;font-size:14px}
+}
+@media(prefers-color-scheme:dark){
+ .place,.mine{color:#b4f4d6}
+ .mine{background:#225443}
+}
+@media(prefers-reduced-motion:no-preference){
+ #completed[open]{animation:appear .24s ease-out}
+ .aura{animation:glow 3.5s ease-in-out infinite alternate}
+ @keyframes appear{from{opacity:0;transform:translateY(14px)}}
+ @keyframes glow{to{transform:translateY(-4px)}}
+}

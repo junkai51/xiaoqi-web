@@ -19,5 +19,13 @@
   <main></main>
   <div role="status" id="toast" hidden></div>
   <dialog></dialog>
+  <dialog id="completed" aria-labelledby="finish-title">
+    <div class="portrait"></div>
+    <h2 id="finish-title">专注完成</h2>
+    <strong></strong>
+    <p></p>
+    <button type="button" autofocus>知道了</button>
+  </dialog>
+  {% block extra %}{% endblock %}
   <script type="module" src="/static/app.js"></script>
 </body></html>

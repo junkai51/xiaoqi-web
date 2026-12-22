@@ -12,14 +12,18 @@ def page(qs, d):
 
 
 def wardrobe(u):
+    pet = Pet.objects.filter(owner=u).first()
     return {
+        "slots": RewardPolicy.slots,
+        "labels": {k: spec[1] for k, spec in RewardPolicy.catalog.items()},
+        "equipped": pet.equipped() if pet else {},
         "prices": RewardPolicy.prices,
         "owned": list(
             PetGrowth(u)
             .entries.filter(item__isnull=False)
             .values_list("item", flat=True)
         ),
-        "outfit": Pet.objects.filter(owner=u).values_list("outfit", flat=True).first(),
+        "outfit": pet.outfit if pet else None,
     }
 
 
@@ -47,8 +51,9 @@ def rewards(u, route, d):
         return wardrobe(u)
     if route == "PUT me/outfit":
         item = d.get("item")
-        require(item == "" or item in wardrobe(u)["owned"], "请先兑换装扮")
-        require(Pet.objects.filter(owner=u).update(outfit=item), "请先选择宠物")
+        pet = Pet.objects.filter(owner=u).first()
+        require(pet, "请先选择宠物")
+        pet.dress(item, wardrobe(u)["owned"], remove=d.get("remove") is True)
         return wardrobe(u)
     if route == "GET me/pet":
         return dict(
