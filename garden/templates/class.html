@@ -18,6 +18,7 @@
 <small>我的班级 · {{ people|length }} 人 · 编号 {{ room.pk }}</small>
 <h1>{{ room.name }}</h1>
 {% if room.frozen %}<p>班级已停用，暂时不能加入或参加挑战。个人学习记录不受影响。</p>
+{% elif trial %}<small>试用班级 · 仅供查看</small>
 {% elif me.leader %}
 <small>邀请码 · 请只发给本班同学</small>
 <strong class="invite">{{ room.invite }}</strong>
@@ -27,11 +28,11 @@
 {% else %}<p>你是{% if me.host %}挑战发起者，可以发布本班挑战{% else %}班级成员，可以参加本班挑战{% endif %}。</p>{% endif %}
 </section>
 <section><h2>班级成员</h2>
-{% if me.leader %}<p>转让后，你将成为普通成员。移除成员时会更新邀请码。</p>{% endif %}
+{% if me.leader and not trial %}<p>转让后，你将成为普通成员。移除成员时会更新邀请码。</p>{% endif %}
 {% for person in people %}
 <article><div><strong>{{ person.user.first_name|default:person.user.username }}</strong>{% if person.pk == me.pk %}（我）{% endif %}
 <small>成员 #{{ person.user_id }} · {% if person.leader %}负责人{% elif person.host %}挑战发起者{% else %}成员{% endif %}{% if not person.user.is_active %} · 已停用{% endif %}</small></div>
-{% if me.leader and not person.leader %}
+{% if me.leader and not person.leader and not trial %}
 <form method="post" class="inline">{% csrf_token %}
 <input type="hidden" name="class_id" value="{{ room.id }}"><input type="hidden" name="member" value="{{ person.user_id }}">
 {% if not room.frozen %}
@@ -42,10 +43,10 @@
 </form>
 {% endif %}</article>{% endfor %}
 </section>
-<section><form method="post" class="inline">{% csrf_token %}<input type="hidden" name="class_id" value="{{ room.id }}">
+{% if not trial %}<section><form method="post" class="inline">{% csrf_token %}<input type="hidden" name="class_id" value="{{ room.id }}">
 {% if not me.leader %}<p>退班后，你将退出本班的全部挑战。个人任务和奖励会保留。</p>
 <button class="danger" name="action" value="leave" data-confirm="确定退出当前班级及本班挑战吗？">退出班级</button>
 {% elif people|length == 1 %}<button class="danger" name="action" value="archive" data-confirm="班级解散后无法重新加入。确定解散吗？">解散班级</button>
 {% else %}<small>负责人需先转让班级才能退出。班级只剩负责人时可以解散。</small>{% endif %}
-</form></section>
+</form></section>{% endif %}
 {% endif %}{% endblock %}

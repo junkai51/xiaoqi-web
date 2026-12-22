@@ -8,6 +8,7 @@ from django.shortcuts import redirect, render
 from django.views.decorators.http import require_http_methods
 
 from .models import Member, RuleError, User, require
+from .trials import trial
 from .validation import title
 
 
@@ -71,6 +72,8 @@ def register(request):
 def profile(request):
     u = request.user
     if not u.is_authenticated:
+        return redirect("/")
+    if trial(u):
         return redirect("/")
     error = ""
     if request.method == "POST":

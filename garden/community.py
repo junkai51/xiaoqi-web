@@ -7,6 +7,7 @@ from django.views.decorators.http import require_http_methods
 
 from .accounts import done, screen
 from .models import Audit, Classroom, Member, Notice, RuleError, invite_code, require
+from .trials import ROSTER, trial
 from .validation import title
 
 
@@ -66,6 +67,7 @@ def transfer(actor, room, head, other, reason=""):
 @transaction.atomic
 def change(actor, data):
     action = data.get("action")
+    require(not trial(actor), "试用班级只供查看。", 403)
     me, other = lock_people(actor, data)
     if action in ("create", "join"):
         require(not me.classroom_id, "你已加入一个班级。换班前请先退出当前班级。")
@@ -80,6 +82,7 @@ def change(actor, data):
                     archived=False,
                     frozen=False,
                 )
+                .exclude(member__user__username__in=ROSTER)
                 .first()
             )
             require(room, "邀请码无效，请向班级负责人索取最新的邀请码。", 400)
@@ -153,6 +156,7 @@ def classroom(request):
         "class.html",
         error=error,
         me=me,
+        trial=trial(request.user),
         room=me.classroom,
         people=roster(me.classroom) if me.classroom_id else [],
     )

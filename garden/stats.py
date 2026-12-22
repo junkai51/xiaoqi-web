@@ -74,6 +74,28 @@ def statistics(u, first, last, detail=False):
 
 def tools(u, m, route, d, now):
     today = localtime(now).date()
+    if route == "GET me/week":
+        offset = d.get("offset", "0")
+        require(
+            isinstance(offset, str)
+            and re.fullmatch(r"[0-9]{1,2}", offset)
+            and int(offset) <= 52,
+            "请选择最近 53 周内的日期",
+            400,
+        )
+        first = today - timedelta(days=today.weekday(), weeks=int(offset))
+        current = statistics(u, first, first + timedelta(days=6), detail=True)
+        days = current["days"]
+        previous = statistics(u, first - timedelta(days=7), first - timedelta(days=1))
+        count = 7 if int(offset) else today.weekday() + 1
+        current.update(
+            previous=sum(day["seconds"] for day in previous["days"][:count]),
+            completed=sum(day["completed"] for day in days),
+            reached=sum(day["seconds"] >= day["goal"] * 60 for day in days),
+            elapsedDays=count,
+            today=str(today),
+        )
+        return current
     if route == "GET me/stats":
         return statistics(
             u,

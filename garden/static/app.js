@@ -1,3 +1,4 @@
+import {readSkin, importer, importView, album, weekly} from "./studio.js";
 import {aura, layer, phase, wardrobeView, challengeView} from "./experience.js";
 const $ = (s) => document.querySelector(s),
   main = $("main"),
@@ -54,13 +55,18 @@ async function api(path, data, method = data ? "POST" : "GET") {
     );
   return r.json();
 }
-function pet(kind = state?.pet, wear = state?.equipped || {}) {
+function pet(kind = state?.pet, wear = state?.equipped || {}, skin = state?.skin, level = state?.growth?.level || 1) {
+  if (skin) return `<svg aria-hidden="true" class="pet" viewBox="0 0 200 190">
+    ${aura(level)}<ellipse cx="100" cy="170" rx="76" ry="10" fill="#326651" opacity=".14"/>
+    <g stroke="#49392e" stroke-width="4" stroke-linejoin="round">${layer(wear.back)}
+    <image href="${skin}" width="200" height="190"/>
+    ${layer(wear.neck)}${layer(wear.head)}</g></svg>`;
   const ears =
     kind === "rabbit"
       ? "M64 90Q30 -10 69 10Q88 15 94 87M111 82Q128 -9 150 11Q169 25 140 89"
       : "M48 102L49 43Q49 33 59 39L94 65M106 65L142 39Q152 34 152 45L153 105";
   return `<svg aria-hidden="true" class="pet" viewBox="0 0 200 190" aria-label="${kind === "rabbit" ? "白兔" : "橘猫"}">
- ${aura(state?.growth?.level || 1)}
+ ${aura(level)}
  <ellipse cx="100" cy="170" rx="76" ry="10" fill="#326651" opacity=".14"/>
  <g stroke="#49392e" stroke-width="4" stroke-linecap="round" fill="${kind === "rabbit" ? "#fffcf1" : "#ffbc68"}">
  <path d="M138 154Q178 172 177 132Q168 120 160 141L136 136Z"/>
@@ -118,7 +124,7 @@ function home() {
     t = state.tasks.find((x) => x.id === s?.task);
   const head = s
     ? `<small>${s.paused ? "已暂停" : "正在专注"} · ${esc(s.title)} · 计划 ${s.limit / 60} 分钟</small><h1 id="clock"></h1>${controls(s)}${btn("结束专注", "end:" + s.id, "dark")}`
-    : `<small>${esc(state.room)} · ${state.admin ? "管理员" : state.leader ? "负责人" : state.host ? "挑战发起者" : "学习者"}　/　${esc(state.name)}</small><h1>今天想学什么？</h1>${btn("＋ 新建任务", "new")}`;
+    : `<small>${esc(state.room)} · ${state.admin ? "管理员" : state.leader ? "负责人" : state.host ? "挑战发起者" : "学习者"}　/　${esc(state.name)}</small><h1>今天想学什么？</h1>${state.trial?(state.tasks.some(t=>t.status==="ready")?"":btn("＋ 一分钟练习","practice")):btn("＋ 新建任务", "new")}`;
   return `<section class="hero"><div>${head}</div>${pet()}</section>${summary()}
  <section><h2>学习任务</h2>${
    state.tasks
@@ -126,7 +132,7 @@ function home() {
        (
          x,
        ) => `<article><i class="${x.status}"></i><div><strong>${esc(x.title)}</strong><small>${x.minutes} 分钟 · ${{ ready: "待开始", active: s?.paused ? "已暂停" : "专注中", done: "已完成" }[x.status]}</small></div>
- <aside>${x.status === "ready" ? btn("编辑", "edit:" + x.id, "plain") + (s ? "" : btn("开始", "start:" + x.id)) : ""}${more(x)}</aside></article>`,
+ <aside>${x.status === "ready" ? (state.trial?"":btn("编辑", "edit:" + x.id, "plain")) + (s ? "" : btn("开始", "start:" + x.id)) : ""}${state.trial?"":more(x)}</aside></article>`,
      )
      .join("") || "<p>还没有任务。点“新建任务”设置学习时长。</p>"
  }${pages("tasks", taskPage, state.count)}</section>`;
@@ -184,7 +190,7 @@ async function tryComplete(s) {
   }
 }
 function draw() {
-  $("#user").innerHTML = state ? (state.admin ? '<a href="/manage">管理后台</a>' : "")+'<a href="/class">班级</a><a href="/account">账号</a> '+btn("退出登录", "logout", "plain") : "";
+  $("#user").innerHTML = state ? (state.admin ? '<a href="/manage">管理后台</a>' : "")+'<a href="/class">班级</a>'+(state.trial?'<span class="trial-tag">共享试用</span>':'<a href="/account">账号</a>')+' '+btn("退出登录", "logout", "plain") : "";
   $("#nav").innerHTML = state?.pet
     ? tabs
         .map((k) =>
@@ -206,6 +212,7 @@ function draw() {
 async function refresh() {
   state = await api("me");
   if (!state) tab = "今天";
+  if (state?.pet) state.skin = readSkin(state.skinKey);
   base = performance.now();
   if (state && tab === "今天") {
     const t = await api("tasks?page=" + taskPage);
@@ -214,6 +221,7 @@ async function refresh() {
   }
   if (state && tab === "通知")
     notices = await api("me/notices?page=" + noticePage);
+  if (state && tab === "统计") report = await api("me/week?offset="+weekOffset);
   if (state && tab === "统计") stats = await api("me/stats" + (period || "?") + (period ? "&" : "") + "detail=1");
   if (state && tab === "挑战") {
     challenges = (await api("challenges")).items;
@@ -290,8 +298,39 @@ document.addEventListener("click", (e) => {
   if (a === "close") return modal.close();
   if (a === "tab") {
     if (busy) return;
+    window.scrollTo(0,0);
     tab = id;
     return run(async () => {});
+  }
+  if (a === "album" || a === "import") {
+    if (busy) return;
+    modal.classList.toggle("album",a==="album");
+    if (a==="album") popup("宠物图鉴", album(state, pet, btn));
+    else {
+      popup("导入外观",importView(pet()));
+      importer(modal,state,pet,skin=>{
+        state.skin=skin;
+        modal.close();
+        draw();
+      });
+    }
+    return;
+  }
+  if (a === "restore") {
+    if (confirm("恢复原貌会移除这个浏览器中当前账号的自定义图片。确定恢复吗？")) {
+      try { localStorage.removeItem(state.skinKey); }
+      catch { return note("浏览器无法移除图片，请检查网站权限。"); }
+      state.skin="";
+      modal.close();
+      draw();
+    }
+    return;
+  }
+  if (a === "day") {
+    activeDay=Number(id);
+    $(".weekly").outerHTML=weekly(report,weekOffset,activeDay,esc,duration);
+    $(".bars [aria-pressed=true]").focus({preventScroll:true});
+    return;
   }
   if (a === "goal")
     return popup(
@@ -319,6 +358,7 @@ document.addEventListener("click", (e) => {
       tab = "今天";
       taskPage = ledgerPage = noticePage = 1;
       period = "";
+      weekOffset=0;activeDay=null;
     } else if (a === "pick") await api("me/pet", { kind: id }, "PUT");
     else if (a === "start") await api("tasks/" + id + "/sessions", {});
     else if (["pause", "resume", "end"].includes(a)) {
@@ -356,6 +396,8 @@ const stamp = (d) =>
     timeZone: "Asia/Shanghai",
     hour12: false,
   });
+let weekOffset=0,activeDay=null,report;
+modal.addEventListener("close",()=>{if (!modal.open) modal.classList.remove("album");});
 let ledger,
   ledgerPage = 1;
 let challenges = [],
@@ -374,7 +416,7 @@ function duration(n) {
 }
 function summary() {
   const d = state.today;
-  return `<section class="row"><div>今日专注　<strong>${duration(d.seconds)}</strong><small>目标 ${d.goal} 分钟 · 已完成 ${d.completed} 项</small></div><progress max="${d.goal * 60}" value="${d.seconds}"></progress>${btn("调整目标", "goal", "soft")}</section>`;
+  return `<section class="row"><div>今日专注　<strong>${duration(d.seconds)}</strong><small>目标 ${d.goal} 分钟 · 已完成 ${d.completed} 项</small></div><progress max="${d.goal * 60}" value="${d.seconds}"></progress>${state.trial?"":btn("调整目标", "goal", "soft")}</section>`;
 }
 function remind(s, n) {
   const key = "break-" + s.id + "-" + s.version;
@@ -420,6 +462,14 @@ async function submitExtra(id, d) {
     });
 }
 async function action(a, id, el) {
+  if (a === "week") {
+    weekOffset=Number(id);
+    activeDay=null;
+  }
+  if (a==="practice") {
+    await api("tasks",{title:"一分钟练习",minutes:1});
+    taskPage=1;
+  }
   if (a === "pref")
     await api("me/preferences", { remind: !state.remind }, "PUT");
   if (a === "read") await api("me/notices/" + id + "/read", {}, "PUT");
@@ -463,12 +513,12 @@ async function action(a, id, el) {
 }
 function page() {
   if (tab === "统计")
-    return `<section><h2>学习记录</h2>${form("range", field("开始日期", "from", "date", stats.days[0].day) + field("结束日期", "to", "date", stats.days.at(-1).day), "查询")}<p>共专注 ${duration(stats.total)}</p>${stats.days.map((d) => `<article><div>${d.day}<small>目标 ${d.goal} 分钟</small>${d.tasks ? `<details><summary>任务明细</summary>${d.tasks.map(t=>`<p>${esc(t.title)} · ${duration(t.seconds)}</p>`).join("")}</details>` : ""}</div>${duration(d.seconds)} · 完成 ${d.completed} 项</article>`).join("")}</section>`;
+    return `${weekly(report,weekOffset,activeDay,esc,duration)}<section><h2>学习记录</h2>${form("range", field("开始日期", "from", "date", stats.days[0].day) + field("结束日期", "to", "date", stats.days.at(-1).day), "查询")}<p>共专注 ${duration(stats.total)}</p>${stats.days.map((d) => `<article><div>${d.day}<small>目标 ${d.goal} 分钟</small>${d.tasks ? `<details><summary>任务明细</summary>${d.tasks.map(t=>`<p>${esc(t.title)} · ${duration(t.seconds)}</p>`).join("")}</details>` : ""}</div>${duration(d.seconds)} · 完成 ${d.completed} 项</article>`).join("")}</section>`;
   if (tab === "通知")
-    return `<section>${btn((state.remind ? "关闭" : "开启") + "休息提示", "pref", "right soft")}<h2>通知 · ${notices.unread} 条未读</h2><p>开启后，连续专注 25 分钟会收到休息提示。</p>${notices.items.map((n) => `<article><div>${esc(n.text)}<small>${stamp(n.created)}</small></div>${n.read ? "已读" : btn("标为已读", "read:" + n.id)}</article>`).join("") || "暂无通知"}${pages("notices", noticePage, notices.count)}</section>`;
+    return `<section>${state.trial?"":btn((state.remind ? "关闭" : "开启") + "休息提示", "pref", "right soft")}<h2>通知 · ${notices.unread} 条未读</h2><p>开启后，连续专注 25 分钟会收到休息提示。</p>${notices.items.map((n) => `<article><div>${esc(n.text)}<small>${stamp(n.created)}</small></div>${n.read ? "已读" : btn("标为已读", "read:" + n.id)}</article>`).join("") || "暂无通知"}${pages("notices", noticePage, notices.count)}</section>`;
   if (tab === "挑战")
     return (
-      (state.host
+      (state.host && !state.trial
         ? "<section><h2>发起班级挑战</h2>" +
           form(
             "publish",
@@ -481,12 +531,13 @@ function page() {
           "</section>"
         : "") +
       `<div class="row event-heading"><h2>班级挑战</h2><span class="hint"><button type="button" aria-label="排行榜说明" aria-describedby="privacy">?</button><span role="tooltip" id="privacy">排行榜不公开姓名</span></span></div>` +
-      challenges.map(c=>challengeView(c,state.admin,btn,esc,stamp)).join("") +
+      challenges.map(c=>challengeView(c,state.admin,btn,esc,stamp,state.trial)).join("") +
       (challenges.length ? "" : `<section>${state.classId?"本班暂无挑战。":'<a href="/class">加入班级</a>后就能参加挑战。'}</section>`)
     );
   const g = state.growth;
   if (tab === "伙伴")
     return `<section class="hero"><div><small>${phase(g.level)} · 等级 ${g.level} · ${g.xp} 点经验</small><h1>可用 ${g.balance} 星</h1><progress aria-label="升级进度" max="50" value="${g.xp%50}"></progress><small>还差 ${50-g.xp%50} 点经验${[1,3].includes(g.level)?"进入「"+phase(g.level+1)+"」":"升级"}</small>${g.debt ? `<small>待抵扣 ${g.debt} 星，今后从奖励中扣回。</small>` : ""}</div>${pet()}</section>
+ <div class="studio-tools">${btn("宠物图鉴","album","soft")}${btn("导入外观","import","soft")}</div>
  <section><h2>衣橱</h2><div class="closet">${wardrobeView(state,btn)}</div></section>
  <section><h2>奖励明细</h2>${ledger.items.map((x) => `<article><div>#${x.id}　${x.item ? "兑换" + state.labels[x.item] : x.original_id ? "撤回奖励 #" + x.original_id : x.task_id ? "任务 #" + x.task_id : "额外奖励"}<small>${stamp(x.created)}</small></div>${x.xp ? x.xp + " 点经验　" : ""}${x.stars > 0 ? "+" : ""}${x.stars} 星</article>`).join("") || "完成第一项任务后，可以在这里核对奖励。"}${ledgerPage > 1 ? btn("上一页", "ledger:" + (ledgerPage - 1)) : ""}${ledger.count > ledgerPage * 20 ? btn("下一页", "ledger:" + (ledgerPage + 1)) : ""}</section>`;
 }

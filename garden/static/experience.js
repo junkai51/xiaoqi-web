@@ -42,18 +42,18 @@ function ranking(c) {
   return `<div class="ranking"><div class="row"><strong>排行榜</strong>${mine?`<strong class="place">我的排名 · 第 ${mine.rank} 名</strong>`:""}</div>
     ${c.items.map(r=>`<div class="rank ${r===mine?"mine":""}"><span>第 ${r.rank} 名</span><strong>${r===mine?"我":r.alias}</strong><span>${r.score} 项</span></div>`).join("")||"<small>暂时没有人上榜</small>"}</div>`;
 }
-export function challengeView(c, admin, btn, esc, stamp) {
+export function challengeView(c, admin, btn, esc, stamp, trial) {
   const closed=c.frozen?"班级已停用":c.disabled?"已停用":c.closed?"已关闭":c.ended?"已结束":c.left?"已退出":c.open?"进行中":"尚未开始";
   const allowed=c.joined&&!c.disabled&&!c.frozen&&c.items;
-  const join=c.open&&c.ownClass&&!c.joined&&!c.left;
+  const join=!trial&&c.open&&c.ownClass&&!c.joined&&!c.left;
   const toggle=allowed||(c.joined&&c.visible)?btn(c.visible?"隐藏":"上榜",(c.visible?"hide:":"show:")+c.id,"soft"):"";
   return `<section class="event">
     <div class="row"><h2>${esc(c.title)}</h2><small>${closed}</small></div>
     <small>${esc(c.room)} · ${stamp(c.begin).slice(0,-3)} 至 ${stamp(c.finish).slice(0,-3)}</small>
     ${c.teamGoal?(allowed?cloud(c.teamScore,c.teamGoal):`<p class="target">组队挑战 · 一起完成 ${c.teamGoal} 项任务</p>`):""}
     <div class="buttons">${join?btn("加入","join:"+c.id):""}${allowed?`<strong>我已完成 ${c.score} 项</strong>`:""}${toggle}
-    ${c.joined?btn("退出挑战","leave:"+c.id,"plain"):""}
-    ${c.creator&&!c.frozen&&!c.disabled&&!c.closed?btn("关闭挑战","stop:"+c.id,"plain"):""}
+    ${c.joined&&!trial?btn("退出挑战","leave:"+c.id,"plain"):""}
+    ${!trial&&c.creator&&!c.frozen&&!c.disabled&&!c.closed?btn("关闭挑战","stop:"+c.id,"plain"):""}
     ${admin&&!c.disabled?btn("停用","disable:"+c.id,"danger"):""}</div>
     ${allowed?ranking(c):""}</section>`;
 }

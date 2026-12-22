@@ -20,6 +20,7 @@ from .models import (
     require,
 )
 from .rewards import PetGrowth, rewards, wardrobe
+from .trials import allow, trial
 from .validation import number, owned, title
 
 
@@ -56,6 +57,8 @@ def state(u, m, now):
         .values("id", "title", "status", "minutes", "finished")[:50]
     )
     data = {
+        "trial": trial(u),
+        "skinKey": f"pet-v1-{u.pk}-{int(u.date_joined.timestamp())}",
         "name": u.first_name or u.username,
         "room": m.classroom.name if m.classroom_id else "未加入班级",
         "classId": m.classroom_id,
@@ -191,6 +194,22 @@ def handle_api(request, route):
             )
         with transaction.atomic():
             m = Member.objects.select_for_update().get(user=u)
+            if trial(u):
+                allow(method, route, d, u)
+                if route == "tasks":
+                    require(
+                        not LearningTask.objects.filter(
+                            owner=u, status__in=("active", "ready")
+                        ).exists(),
+                        "请先完成已有练习。",
+                    )
+                    require(
+                        LearningTask.objects.filter(
+                            owner=u, finished__date=timezone.localdate()
+                        ).count()
+                        < 30,
+                        "今天的示例练习已用完。",
+                    )
             key = request.headers.get("Idempotency-Key")
             if key:
                 require(len(key) <= 80, "请求标识过长", 400)
